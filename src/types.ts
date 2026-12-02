@@ -70,8 +70,8 @@ export type AlphabettePlanType =
   | "trial_7d"               // Essai 7 jours offerts (Clé Alphabette incluse)
   | "individual_byok"        // Application Seule BYOK (39 € / an - Clé client)
   | "individual_confort"     // Application Seule Confort (59 € / an - Clé Alphabette incluse)
-  | "bouquet_byok"           // Le Bouquet Alphabette BYOK (99 € / an - Toutes les apps avec clé client)
-  | "bouquet_integral"       // Le Bouquet Alphabette Intégral (199 € / an - Toutes les apps avec clés incluses)
+  | "pass_toutes_byok"           // Le Pass Toutes applis BYOK (99 € / an - Toutes les apps avec clé client)
+  | "pass_toutes_integral"       // Le Pass Toutes applis Intégral (199 € / an - Toutes les apps avec clés incluses)
   // Rétrocompatibilité
   | "pass_alphabette"
   | "individual_iadebat";

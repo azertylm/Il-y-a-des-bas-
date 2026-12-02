@@ -107,6 +107,8 @@ export const PROVIDERS_CONFIG: ApiProviderConfig[] = [
 ];
 
 interface ApiKeysAndModelsModalProps {
+  /** Fournisseurs en pause pour la session : id → « credit » | « invalide ». */
+  pauses?: Record<string, string>;
   isOpen: boolean;
   onClose: () => void;
   apiKeys: { [key: string]: string };
@@ -136,7 +138,9 @@ export function ApiKeysAndModelsModal({
   etatDecouverte,
   onRafraichirDecouverte,
   ongletInitial = "access",
+  pauses,
 }: ApiKeysAndModelsModalProps) {
+  const pausesCles = pauses || {};
   const [activeTab, setActiveTab] = useState<"access" | "keys" | "evolution" | "freedom">("access");
   const [connexionEnCours, setConnexionEnCours] = useState(false);
   useEffect(() => {
@@ -444,6 +448,11 @@ export function ApiKeysAndModelsModal({
                       key={provider.id}
                       className="border border-white/[0.08] bg-[#121217] rounded-xl p-4 flex flex-col justify-between transition-all hover:border-white/[0.15]"
                     >
+                      {pausesCles[provider.id] && (
+                        <span data-testid={`pause-${provider.id}`} className="self-start mb-2 text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-200 border border-amber-400/40">
+                          {pausesCles[provider.id] === "credit" ? "Crédit épuisé" : "Clé à vérifier"}
+                        </span>
+                      )}
                       <div>
                         {/* EN-TÊTE DU CONSTRUCTEUR */}
                         <div className="flex items-center justify-between gap-2 mb-3">

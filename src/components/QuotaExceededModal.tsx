@@ -84,7 +84,7 @@ export function QuotaExceededModal({
                     S'abonner & Débloquer l'Illimité
                   </div>
                   <div className="text-xs text-white/60">
-                    Accès illimité via votre propre clé API (BYOK) ou Pass Bouquet.
+                    Accès illimité via votre propre clé API (BYOK) ou Pass Toutes applis.
                   </div>
                 </div>
               </div>

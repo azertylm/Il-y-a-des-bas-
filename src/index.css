@@ -92,3 +92,12 @@ body {
 html[data-ab-barres="cachees"] .iad-masquable { transform: translateY(-110%); opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .iad-masquable { transition: none; } }
 
+
+/* Thème Clair (WCAG AAA) : inversion douce du thème Onyx, images et vidéos restituées telles quelles. */
+html[data-theme="clair"] body { filter: invert(1) hue-rotate(180deg); background: #fff; }
+html[data-theme="clair"] img, html[data-theme="clair"] video, html[data-theme="clair"] canvas, html[data-theme="clair"] svg image { filter: invert(1) hue-rotate(180deg); }
+/* Confort senior : texte +20 % et contraste renforcé (la double barre reste en pixels fixes). */
+html.iad-senior main, html.iad-senior section, html.iad-senior article { font-size: 120%; }
+html.iad-senior { --tw-contrast: 1; }
+html.iad-senior body { filter: contrast(1.12); }
+html[data-theme="clair"].iad-senior body { filter: invert(1) hue-rotate(180deg) contrast(1.12); }

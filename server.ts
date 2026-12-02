@@ -5,6 +5,10 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import { enregistrerSolde, jetonsPremium } from "./src/utils/passAlphabette";
+import {
+  avecReessais, classerErreur, estEnPause, genreDepuisException, mettreEnPause, messageCalme,
+  pausesActives, terminerProprement, type GenreErreur,
+} from "./server/fiabilite";
 
 
 dotenv.config();
@@ -546,9 +550,13 @@ function surcharge(statut: number, texte: string): boolean {
 /** Erreur d'un fournisseur ; `modeleIntrouvable` indique qu'il faut essayer un autre modèle. */
 class ErreurIA extends Error {
   modeleIntrouvable: boolean;
-  constructor(message: string, modeleIntrouvable: boolean) {
+  genre: GenreErreur;
+  statut: number;
+  constructor(message: string, modeleIntrouvable: boolean, genre: GenreErreur = "autre", statut = 0) {
     super(message);
     this.modeleIntrouvable = modeleIntrouvable;
+    this.genre = genre;
+    this.statut = statut;
   }
 }
 
@@ -573,8 +581,9 @@ async function appelerAvecModele(
     } catch (err: any) {
       const msg = String(err?.message || err || "");
       const statut = Number(err?.status || err?.code) || (/\b404\b|not[_ ]found/i.test(msg) ? 404 : /\b503\b/.test(msg) ? 503 : 0);
-      if (soldeVide(statut, msg)) throw new ErreurIA(`${nom} : ${MESSAGE_SOLDE_VIDE}`, false);
-      throw new ErreurIA(`${nom} : ${formatErrorSummary(err)}`, !isApiKeyError(err) && (modeleIntrouvable(statut, msg) || surcharge(statut, msg)));
+      if (soldeVide(statut, msg)) throw new ErreurIA(`${nom} : ${MESSAGE_SOLDE_VIDE}`, false, "credit", statut);
+      const genre: GenreErreur = isApiKeyError(err) ? "invalide" : classerErreur(statut, msg);
+      throw new ErreurIA(`${nom} : ${formatErrorSummary(err)}`, !isApiKeyError(err) && (modeleIntrouvable(statut, msg) || surcharge(statut, msg)), genre, statut);
     }
   }
 
@@ -610,10 +619,12 @@ async function appelerAvecModele(
   const reponse = await fetch(url, { method: "POST", signal: AbortSignal.timeout(30000), headers: enTetes, body: JSON.stringify(corps) });
   if (!reponse.ok) {
     const texte = await reponse.text();
-    if (soldeVide(reponse.status, texte)) throw new ErreurIA(`${nom} : ${MESSAGE_SOLDE_VIDE}`, false);
+    if (soldeVide(reponse.status, texte)) throw new ErreurIA(`${nom} : ${MESSAGE_SOLDE_VIDE}`, false, "credit", reponse.status);
     throw new ErreurIA(
       `${nom} a refusé la demande (${reponse.status}) : ${formatErrorSummary(texte)}`,
-      modeleIntrouvable(reponse.status, texte) || surcharge(reponse.status, texte)
+      modeleIntrouvable(reponse.status, texte) || surcharge(reponse.status, texte),
+      classerErreur(reponse.status, texte),
+      reponse.status
     );
   }
   const data = await reponse.json();
@@ -638,7 +649,8 @@ async function appelerIA(
 
   const essayer = async (modele: string) => {
     essayes.add(modele);
-    const r = await appelerAvecModele(id, cle, modele, systeme, prompt, maxTokens, temperature);
+    // Surcharge passagère ou délai dépassé : 2 réessais discrets avant de changer de modèle.
+    const r = await avecReessais(() => appelerAvecModele(id, cle, modele, systeme, prompt, maxTokens, temperature));
     retenirModele(id, cle, modele);
     return r;
   };
@@ -857,6 +869,8 @@ interface TexteEcrit {
   /** « Mistral · mistral-large-latest » : l'IA qui a vraiment écrit. */
   ecritPar: string;
   notice?: string;
+  /** Fournisseurs en pause pour la session (pastille « Crédit épuisé » du tiroir Clés API). */
+  pauses?: { id: string; genre: "credit" | "invalide" }[];
 }
 
 /** « google/gemma-4-31b-it:free » → « Gemma 4 31b It (google) » : nom lisible du modèle gratuit qui a répondu. */
@@ -878,7 +892,7 @@ async function ecrireAvecLesCles(
   headers: any,
   systeme: string,
   prompt: string,
-  options: { maxTokens: number; temperature?: number; prefere?: IdOrateur; divers?: boolean }
+  options: { maxTokens: number; temperature?: number; prefere?: IdOrateur; divers?: boolean; prose?: boolean }
 ): Promise<TexteEcrit> {
   const prefere: IdOrateur = options.prefere ?? "gemini";
   const cleOR = lireEntete(headers, "x-iadebat-openrouter-key");
@@ -909,20 +923,43 @@ async function ecrireAvecLesCles(
 
   const echecs: string[] = [];
   let quota: any = null;
+  let toutesEnPause = true;
   const temperature = options.temperature ?? 0.85;
+
+  /** Un appel à une source donnée (clé personnelle, OpenRouter, Mode Découverte). */
+  const appeler = async (s: SourceIA, sys: string, p: string, maxT: number): Promise<{ text: string; modelUsed: string; provider: string }> => {
+    if (s.type === "cle") {
+      const d = await appelerIA(s.id, cleDe(headers, s.id), sys, p, maxT, temperature);
+      return { ...d, provider: CLES_IA[s.id].fournisseur };
+    }
+    if (s.type === "openrouter") return appelerOpenRouterVisiteur(s.id, cleOR, mode === "gratuit" || gratuitsOR, sys, p, maxT, temperature);
+    return appelerDecouverte(s.id, mode, sujet || "divers", divers, sys, p, maxT, temperature);
+  };
+
   for (const s of sources) {
     const nom = CLES_IA[s.id].nom;
+    // Clé déjà reconnue à sec ou invalide pendant cette session : on ne la rappelle plus, la parole passe à l'IA suivante.
+    if (s.type === "cle" && estEnPause(s.id, cleDe(headers, s.id))) {
+      echecs.push(`${nom} est en pause (clé à vérifier)`);
+      continue;
+    }
+    toutesEnPause = false;
     try {
-      let r: { text: string; modelUsed: string; provider: string };
-      if (s.type === "cle") {
-        const d = await appelerIA(s.id, cleDe(headers, s.id), systeme, prompt, options.maxTokens, temperature);
-        r = { ...d, provider: CLES_IA[s.id].fournisseur };
-      } else if (s.type === "openrouter") {
-        r = await appelerOpenRouterVisiteur(s.id, cleOR, mode === "gratuit" || gratuitsOR, systeme, prompt, options.maxTokens, temperature);
-      } else {
-        r = await appelerDecouverte(s.id, mode, sujet || "divers", divers, systeme, prompt, options.maxTokens, temperature);
-      }
+      let r = await appeler(s, systeme, prompt, options.maxTokens);
       if (r.text.trim()) {
+        // Jamais de phrase coupée en plein vol : contrôle de la ponctuation finale, puis mini-appel de continuation.
+        if (options.prose) {
+          const fin = await terminerProprement(r.text, async (debut) => {
+            const suite = await appeler(
+              s,
+              systeme,
+              `Voici ton intervention, interrompue en plein milieu d'une phrase :\n\n« ${debut} »\n\nTermine uniquement cette dernière phrase (une phrase de plus au maximum), sans rien répéter ni commenter. Réponds seulement par la suite du texte.`,
+              160
+            );
+            return suite.text;
+          });
+          r = { ...r, text: fin.texte };
+        }
         const gratuit = r.provider === "gratuit";
         const via = gratuit ? " · gratuit" : s.type === "openrouter" ? " (OpenRouter)" : s.type === "decouverte" ? " (Premium offert)" : "";
         const nomReel = gratuit ? nomModeleGratuit(r.modelUsed) : Object.values(CLES_IA).find((c) => c.fournisseur === r.provider)?.nom || r.provider;
@@ -931,24 +968,42 @@ async function ecrireAvecLesCles(
           provider: r.provider,
           modelUsed: r.modelUsed,
           ecritPar: gratuit ? `${nomReel}${via}` : `${nomReel} · ${r.modelUsed}${via}`,
-          notice: echecs.length ? `${echecs.join(" ; ")} — relais par ${nomReel}` : undefined,
+          notice: echecs.length ? `${echecs.join(" · ")} — le débat continue avec ${nomReel}` : undefined,
+          pauses: pausesActives(),
         };
       }
-      echecs.push(`${nom} : réponse vide`);
+      echecs.push(`${nom} n'a pas répondu`);
     } catch (err: any) {
       if (err?.quotaDecouverte) quota = err;
+      const genre = genreDepuisException(err);
+      // Crédit épuisé ou clé invalide : pause immédiate pour toute la session.
+      if (s.type === "cle" && (genre === "credit" || genre === "invalide")) mettreEnPause(s.id, cleDe(headers, s.id), genre);
       console.warn(`[IADÉBAT] ${nom} indisponible : ${formatErrorSummary(err)}`);
-      echecs.push(`${nom} : ${err?.message ? String(err.message).slice(0, 220) : formatErrorSummary(err)}`);
+      echecs.push(messageCalme(genre, nom));
     }
   }
   if (quota) throw quota;
-  if (sources.length === 1) throw new Error(echecs[0] || "L'IA n'a pas répondu.");
-  throw new Error(`Aucune IA n'a répondu (${echecs.join(" ; ")}).`);
+  const e: any = new Error(
+    toutesEnPause
+      ? "Toutes vos clés IA sont en pause (crédit épuisé ou clé invalide). Vérifiez vos clés pour continuer."
+      : sources.length === 1
+        ? `${echecs[0] || "L'IA n'a pas répondu"}. Vérifiez votre clé ou réessayez dans un instant.`
+        : `Aucune IA n'a pu répondre : ${echecs.join(" · ")}.`
+  );
+  e.pauses = pausesActives();
+  e.clesAVerifier = true;
+  throw e;
 }
 
 function repondreErreurIA(res: any, err: any) {
   const statut = err?.sansCle ? 400 : err?.quotaDecouverte ? 429 : 502;
-  return res.status(statut).json({ error: err?.message || "L'IA n'a pas répondu.", sansCle: Boolean(err?.sansCle), quotaDecouverte: Boolean(err?.quotaDecouverte) });
+  return res.status(statut).json({
+    error: err?.message || "L'IA n'a pas répondu.",
+    sansCle: Boolean(err?.sansCle),
+    quotaDecouverte: Boolean(err?.quotaDecouverte),
+    clesAVerifier: Boolean(err?.clesAVerifier),
+    pauses: err?.pauses || pausesActives(),
+  });
 }
 
 /** Extrait l'objet ou le tableau JSON d'une réponse d'IA (avec ou sans balises ```json). */
@@ -1033,6 +1088,8 @@ app.post("/api/debate/generate", async (req, res) => {
   const idDemande = String(agentId || "");
   const resolvedAgentId: IdOrateur = (idDemande in CLES_IA ? idDemande : identifyAgent(systemPrompt)) as IdOrateur;
   const isTurbo = speed !== "slow";
+  // Longueur choisie dans « Réglages du studio » : Développé par défaut.
+  const court = req.body?.longueur === "court";
 
   // Le jury reçoit directement sa consigne complète (réponse attendue en JSON).
   const prompt = isJury && context
@@ -1051,18 +1108,24 @@ ${posture
   ? `- POSTURE CHOISIE PAR L'ORGANISATEUR DU DÉBAT : ${posture}. Défends cette position avec conviction et des arguments honnêtes, même si tu penserais autrement ; n'invente ni chiffre ni source.`
   : "- LIBERTÉ TOTALE D'OPINION : Tu disposes d'une liberté intellectuelle et dialectique absolue. Aucun point de vue, parti-pris, thèse ou conclusion ne t'est suggéré ni imposé. Tu es entièrement souverain pour adopter la posture de ton choix (favorable, opposée, sceptique, alternative ou médiane) selon ta propre analyse."}
 - Sois vif, direct et percutant.
-- Limite impérativement ta tirade à 2 paragraphes concis (environ 70 à 110 mots au total).
+${court
+  ? "- Longueur : COURT. 3 à 5 lignes vives, du tac au tac (environ 50 à 90 mots), en un seul paragraphe."
+  : "- Longueur : DÉVELOPPÉ. 1 à 2 vrais paragraphes construits (environ 130 à 220 mots), avec au moins un exemple concret."}
+- Vraie confrontation : réponds DIRECTEMENT à un argument précis d'un intervenant précédent. Cite-le par son nom, puis nuance-le, contredis-le ou approfondis-le avec un exemple réel. Pas de monologue déconnecté. Si le public (« Vous ») est intervenu, réponds-lui en priorité.
+- Interdit : « Dans un monde en constante évolution », « Il est crucial de noter », « Force est de constater », « En somme », « En conclusion », « Un enjeu majeur ».
+- Termine toujours ta dernière phrase (point final).
 - Ne commence JAMAIS par une formule de politesse ("Bonjour", "Je prends la parole", etc.). Entre immédiatement dans le vif de ton argument.
 - N'utilise aucune liste à puces. Rédige des phrases claires et incisives.
 - Tiens-toi strictement à ton rôle défini ci-dessous.`;
 
   try {
     const r = await ecrireAvecLesCles(req.headers, String(systemPrompt || ""), prompt, {
-      maxTokens: isJury ? 1500 : isTurbo ? 350 : 700,
+      maxTokens: isJury ? 1500 : court ? 500 : 1300,
       temperature: isJury ? 0.4 : 0.85,
       prefere: resolvedAgentId,
+      prose: !isJury,
     });
-    return res.json({ text: r.text, provider: r.provider, modelUsed: r.modelUsed, ecritPar: r.ecritPar, notice: r.notice });
+    return res.json({ text: r.text, provider: r.provider, modelUsed: r.modelUsed, ecritPar: r.ecritPar, notice: r.notice, pauses: r.pauses });
   } catch (error: any) {
     return repondreErreurIA(res, error);
   }

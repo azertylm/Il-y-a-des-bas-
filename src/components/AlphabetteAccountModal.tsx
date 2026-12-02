@@ -107,7 +107,7 @@ export function AlphabetteAccountModal({
 
   const trialDaysRemaining = getTrialDaysRemaining(currentAccount);
   const isTrial = currentAccount?.status === "trial" || (currentAccount?.isTrialActive && trialDaysRemaining > 0);
-  const isBouquet = currentAccount?.plan === "bouquet_byok" || currentAccount?.plan === "bouquet_integral" || currentAccount?.plan === "pass_alphabette";
+  const isPassComplet = currentAccount?.plan === "pass_toutes_byok" || currentAccount?.plan === "pass_toutes_integral" || currentAccount?.plan === "pass_alphabette";
 
   const handleCreateAccount = (e: React.FormEvent) => {
     e.preventDefault();
@@ -404,7 +404,7 @@ export function AlphabetteAccountModal({
                 </div>
 
                 {/* STRATÉGIE CROSS-SELLING SI FORMULE INDIVIDUELLE */}
-                {!isBouquet && (
+                {!isPassComplet && (
                   <div className="mt-4 bg-gradient-to-r from-purple-950/60 via-indigo-950/50 to-blue-950/50 border border-purple-500/40 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="text-xs text-purple-200 space-y-0.5">
                       <div className="font-bold flex items-center gap-1.5">
@@ -417,7 +417,7 @@ export function AlphabetteAccountModal({
                     </div>
                     {onOpenSubscriptionModal && (
                       <button
-                        onClick={() => onOpenSubscriptionModal("bouquet_byok")}
+                        onClick={() => onOpenSubscriptionModal("pass_toutes_byok")}
                         className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-bold text-xs shrink-0 cursor-pointer shadow-md transition-all flex items-center justify-center gap-1.5"
                       >
                         <Sparkles className="w-3.5 h-3.5" />

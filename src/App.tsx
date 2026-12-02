@@ -90,6 +90,8 @@ import { checkAndUpdateQuota, QuotaStatus } from "./utils/alphabetteQuota";
 import { FORMATS_DEBAT, FormatDebat, consigneFormat, CATEGORIE_DIABLE, CONSIGNE_PLATEAU_TV, sujetsDuJour, dessinerPunchline, partagerImage, podcastDisponible, lireAVoixHaute } from "./utils/scene";
 import { connecterOpenRouter, lireCleOpenRouter, enregistrerCleOpenRouter, lireGratuitsOpenRouter, enregistrerGratuitsOpenRouter, terminerConnexionOpenRouter, lireEtatDecouverte, EtatDecouverte } from "./utils/openrouter";
 import { lireMembre, lienInscription } from "./utils/membreAlphabette";
+import ConfortAvis from "./components/ConfortAvis";
+import { CATEGORIES_SUJETS, estVu, marquerSujetVu, sujetAuHasard } from "./utils/sujets";
 import { PAGE_CREDITS, PAGE_PASS, decouverteDejaOuverte, decouverteTerminee, lancerDecouverte, passPourIADebat, soldeLocal, tempsRestant } from "./utils/passAlphabette";
 
 // ─── THÈMES TEMPORELS PAR DÉFAUT ─────────────────────────────────────────────
@@ -256,7 +258,7 @@ export default function AIDebate() {
 
   // Debate parameters
   const [debateTone, setDebateTone] = useState<string>("incisif"); // incisif | constructif | didactique
-  const [speechLength, setSpeechLength] = useState<string>("court"); // court | standard | académique
+  const [speechLength, setSpeechLength] = useState<string>(() => { try { return localStorage.getItem("iadebat_longueur_v1") || "standard"; } catch { return "standard"; } }); // court | standard | académique
   const [activeAgentsFlags, setActiveAgentsFlags] = useState<{ [key: string]: boolean }>({
     chatgpt: true,
     claude: true,
@@ -267,7 +269,29 @@ export default function AIDebate() {
   });
 
   // User input participation
+  /** Clés mises en pause pour la session (crédit épuisé / clé invalide) : pastille dans « Clés API ». */
+  const [pausesCles, setPausesCles] = useState<Record<string, string>>({});
+  const majPausesCles = (liste: { id: string; genre: string }[]) => setPausesCles(Object.fromEntries(liste.map(p => [p.id, p.genre])));
   const [userContribution, setUserContribution] = useState("");
+  /** Dictée vocale française (Web Speech API) : masquée si le navigateur ne la gère pas. */
+  const dicteeDispo = typeof window !== "undefined" && Boolean((window as any).SpeechRecognition || (window as any).webkitSpeechRecognition);
+  const [dicteeActive, setDicteeActive] = useState(false);
+  const dicteeRef = useRef<any>(null);
+  const basculerDictee = () => {
+    if (dicteeActive) { try { dicteeRef.current?.stop(); } catch { /* ignore */ } setDicteeActive(false); return; }
+    const SR = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SR) return;
+    const rec = new SR();
+    rec.lang = "fr-FR"; rec.interimResults = false; rec.continuous = false;
+    rec.onresult = (ev: any) => {
+      const t = Array.from(ev.results).map((r: any) => r[0]?.transcript || "").join(" ").trim();
+      if (t) setUserContribution(prev => (prev ? prev + " " : "") + t);
+    };
+    rec.onend = () => setDicteeActive(false);
+    rec.onerror = () => setDicteeActive(false);
+    dicteeRef.current = rec; setDicteeActive(true);
+    try { rec.start(); } catch { setDicteeActive(false); }
+  };
   const [isSubmittingUserContribution, setIsSubmittingUserContribution] = useState(false);
 
   // Part de parole de chaque groupe d'IA (répliques + applaudissements), en %
@@ -1402,6 +1426,7 @@ export default function AIDebate() {
             context,
             agentId: solo ? solo.cle : agent.id,
             speed: isTurboSpeed ? "turbo" : "standard",
+            longueur: isTurboSpeed || speechLength === "court" ? "court" : "developpe",
             ...(solo ? { posture } : {}),
           }),
         });
@@ -1411,11 +1436,14 @@ export default function AIDebate() {
           const erreur: any = new Error(err.error || `Erreur de traitement sur le modèle d'${agent.name}`);
           erreur.sansCle = Boolean(err.sansCle);
           erreur.quotaDecouverte = Boolean(err.quotaDecouverte);
+          erreur.clesAVerifier = Boolean(err.clesAVerifier);
+          if (Array.isArray(err.pauses)) majPausesCles(err.pauses);
           throw erreur;
         }
 
         const data = await res.json();
         const text = data.text;
+        if (Array.isArray(data.pauses)) majPausesCles(data.pauses);
         // Honnêteté : quelle IA a vraiment écrit cette réplique ?
         const NOMS_FOURNISSEURS: Record<string, string> = { openai: "ChatGPT", anthropic: "Claude", claude: "Claude", gemini: "Gemini", deepseek: "DeepSeek", mistral: "Mistral", llama: "Llama", meta: "Llama" };
         const fournisseur = String(data.provider || "");
@@ -1478,8 +1506,8 @@ export default function AIDebate() {
           setPhase("paused");
           return;
         }
-        setErrorMessage(`${agent.name} n'a pas pu parler : ${e?.message || "erreur inconnue"}. La parole passe à l'IA suivante.`);
-        setTimeout(() => setErrorMessage(null), 6000);
+        setErrorMessage(e?.clesAVerifier || /crédit|clé|pause/i.test(String(e?.message)) ? `${String(e?.message || "").replace(/\.$/, "")} — le débat continue.` : `${agent.name} ne répond pas pour l'instant — le débat continue avec les autres IA.`);
+        setTimeout(() => setErrorMessage(null), 9000);
         setLoadingAgent(null);
         await new Promise(r => setTimeout(r, 200));
         continue;
@@ -1521,6 +1549,37 @@ export default function AIDebate() {
   const lancerSujetRapide = (t: Topic) => {
     handleSelectTopic(t);
     setLancementDemande(true);
+  };
+  /** Sujet libre + sujet au hasard (catalogue de 100+ sujets, jamais deux fois le même tant que la réserve n'est pas vide). */
+  const [sujetPerso, setSujetPerso] = useState("");
+  const [categorieSujet, setCategorieSujet] = useState("");
+  const [sujetInventeEnCours, setSujetInventeEnCours] = useState(false);
+  const clicsSujetRef = useRef(0);
+  const choisirSujet = (t: Topic) => { marquerSujetVu(t.title); handleSelectTopic(t); };
+  const nouveauSujetAuHasard = async () => {
+    clicsSujetRef.current += 1;
+    const aUneCle = AGENTS.some(a => aUneClePerso(a.id)) || Boolean(viaPlateforme);
+    // Avec une clé active : un clic sur deux fait inventer un sujet 100 % neuf à l'IA (filtré contre les sujets déjà vus).
+    if (aUneCle && clicsSujetRef.current % 2 === 0 && !sujetInventeEnCours) {
+      setSujetInventeEnCours(true);
+      try {
+        const res = await fetch("/api/debate/suggest-topics", { method: "POST", headers: getHeaders(), body: JSON.stringify({ keyword: categorieSujet || "un sujet original et inattendu de la vie en France" }) });
+        if (res.ok) {
+          const liste: Topic[] = await res.json();
+          const neuf = (Array.isArray(liste) ? liste : []).find(t => t?.title && !estVu(t.title));
+          if (neuf) { choisirSujet({ ...neuf, id: `ia-${Date.now()}` }); return; }
+        }
+      } catch { /* repli sur le catalogue */ } finally { setSujetInventeEnCours(false); }
+    }
+    const t = sujetAuHasard(categorieSujet || undefined, activeTopic ? [activeTopic.title] : []);
+    choisirSujet({ id: t.id, category: t.category, title: t.title, description: t.description });
+  };
+  const lancerSujetPerso = () => {
+    const titre = sujetPerso.trim();
+    if (titre.length < 6) return;
+    marquerSujetVu(titre);
+    lancerSujetRapide({ id: `perso-${Date.now()}`, category: "SUJET LIBRE", title: titre, description: "Sujet proposé par vous.", isCustom: true });
+    setSujetPerso("");
   };
   useEffect(() => {
     if (lancementDemande && phase === "idle" && messages.length === 0) {
@@ -1818,35 +1877,8 @@ export default function AIDebate() {
 
         {/* Boutons d'actions principaux */}
         <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 min-w-0">
+          <ConfortAvis />
           
-          {/* BOUTON TOUT MASQUER / TOUT OUVRIR (desktop) */}
-          <button
-            onClick={() => {
-              if (isAllSideModulesHidden) {
-                handleShowAllSideModules();
-              } else {
-                handleHideAllSideModules();
-              }
-            }}
-            title={isAllSideModulesHidden ? "Tout Réafficher" : "Tout Masquer"}
-            className={`hidden sm:flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg border font-bold text-xs uppercase tracking-wider cursor-pointer transition-all shadow-sm shrink-0 ${
-              isAllSideModulesHidden
-                ? "bg-[#00f5c4]/15 hover:bg-[#00f5c4]/25 text-[#00f5c4] border-[#00f5c4]/40"
-                : "bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border-amber-500/40"
-            }`}
-          >
-            {isAllSideModulesHidden ? (
-              <>
-                <Eye className="w-3.5 h-3.5 text-[#00f5c4] shrink-0" />
-                <span>Tout Ouvrir</span>
-              </>
-            ) : (
-              <>
-                <EyeOff className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                <span>Tout Masquer</span>
-              </>
-            )}
-          </button>
 
           <button
             id="google-drive-header-btn"
@@ -1945,19 +1977,6 @@ export default function AIDebate() {
             </a>
           )}
 
-          {/* BOUTON GRILLE TARIFAIRE OFFICIELLE & BOUQUET */}
-          <button
-            onClick={() => setIsSubscriptionModalOpen(true)}
-            title="Tarifs Alphabette : 15 € par an pour IA Débat, 40 € par an pour toutes les applications"
-            className="flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg border border-purple-500/40 bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 font-bold text-xs uppercase tracking-wider cursor-pointer transition-all shadow-sm shrink-0"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-purple-300 shrink-0" />
-            <span className="hidden md:inline">Tarifs & Bouquet</span>
-            <span className="md:hidden">Tarifs</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-purple-400/20 text-purple-300 font-bold border border-purple-400/30">
-              15 € · 40 €
-            </span>
-          </button>
 
           <div className="text-right shrink-0 hidden xl:block border-l border-white/[0.08] pl-3">
             <div className="font-bold text-[#00f5c4] tabular-nums flex items-center justify-end gap-1.5 text-xs">
@@ -1998,19 +2017,12 @@ export default function AIDebate() {
         </div>
       )}
 
-      {/* ── ALERTE ERREUR DISSIPABLE ───────────────────────────── */}
+      {/* ── ALERTE ERREUR DISCRÈTE (une ligne, en français) ───────────── */}
       {errorMessage && (
-        <div className="bg-red-950/80 border-b border-red-500/30 px-3 py-1.5 flex items-center justify-between gap-2 text-xs text-red-200 z-40 relative animate-fadeSlideUp shrink-0">
-          <div className="flex items-center gap-1.5 min-w-0 flex-1">
-            <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
-            <span className="break-words">{errorMessage}</span>
-          </div>
-          <button 
-            onClick={() => setErrorMessage(null)} 
-            className="text-white/80 hover:text-white bg-white/10 hover:bg-white/20 px-2 py-0.5 rounded text-[11px] font-bold cursor-pointer shrink-0"
-          >
-            Fermer ✕
-          </button>
+        <div role="status" data-testid="alerte-calme" className="bg-[#161a22] border-b border-amber-400/30 px-3 py-1.5 flex items-center justify-between gap-2 text-xs text-amber-100 z-40 relative shrink-0">
+          <span className="min-w-0 flex-1 truncate" title={errorMessage}>{errorMessage}</span>
+          <button onClick={() => { setErrorMessage(null); ouvrirAcces("keys"); }} className="min-h-[32px] text-[11px] font-bold px-2.5 rounded-md bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0">Vérifier mes clés</button>
+          <button onClick={() => setErrorMessage(null)} aria-label="Fermer le message" className="min-h-[32px] min-w-[32px] text-white/80 hover:text-white cursor-pointer shrink-0">✕</button>
         </div>
       )}
 
@@ -2238,13 +2250,13 @@ export default function AIDebate() {
                   <label className="block text-[10px] font-bold text-gray-500 tracking-wider uppercase mb-1.5">Longueur des Tirades</label>
                   <div className="grid grid-cols-3 gap-1 bg-black border border-white/10 rounded p-0.5">
                     {[
-                      { id: "court", l: "Twitter" },
-                      { id: "standard", l: "Équilibrée" },
+                      { id: "court", l: "Court" },
+                      { id: "standard", l: "Développé" },
                       { id: "académique", l: "Thèse" }
                     ].map(l => (
                       <button 
                         key={l.id} 
-                        onClick={() => setSpeechLength(l.id)}
+                        onClick={() => { setSpeechLength(l.id); try { localStorage.setItem("iadebat_longueur_v1", l.id); } catch { /* ignore */ } }}
                         className={`text-[10px] font-bold py-1 border-none cursor-pointer rounded transition-all leading-none ${
                           speechLength === l.id 
                             ? "bg-white/10 text-white font-black" 
@@ -2842,6 +2854,46 @@ export default function AIDebate() {
                     )}
 
                     {phase === "idle" && (
+                      <div className="mt-4 space-y-2" data-testid="choix-sujet">
+                        <div className="flex flex-col sm:flex-row gap-2 items-stretch">
+                          <input
+                            type="text"
+                            value={sujetPerso}
+                            onChange={e => setSujetPerso(e.target.value)}
+                            onKeyDown={e => { if (e.key === "Enter") lancerSujetPerso(); }}
+                            placeholder="Proposez votre propre sujet de débat…"
+                            aria-label="Proposez votre propre sujet de débat"
+                            data-testid="sujet-perso"
+                            className="flex-1 min-w-0 min-h-[48px] bg-black border border-white/20 rounded-xl px-3 text-sm text-white placeholder-gray-400 focus:outline-none focus:border-[#00f5c4]"
+                          />
+                          <select
+                            value={categorieSujet}
+                            onChange={e => setCategorieSujet(e.target.value)}
+                            aria-label="Catégorie du sujet au hasard"
+                            className="min-h-[48px] bg-black border border-white/20 rounded-xl px-2 text-xs text-gray-200"
+                          >
+                            <option value="">Toutes catégories</option>
+                            {CATEGORIES_SUJETS.map(c => <option key={c} value={c}>{c.charAt(0) + c.slice(1).toLowerCase()}</option>)}
+                          </select>
+                          <button
+                            type="button"
+                            onClick={nouveauSujetAuHasard}
+                            disabled={sujetInventeEnCours}
+                            data-testid="sujet-hasard"
+                            className="min-h-[48px] px-4 rounded-xl border-2 border-[#00f5c4]/60 text-[#00f5c4] font-extrabold text-sm hover:bg-[#00f5c4]/10 cursor-pointer disabled:opacity-60"
+                          >
+                            {sujetInventeEnCours ? "Je cherche…" : "Nouveau sujet au hasard"}
+                          </button>
+                        </div>
+                        {sujetPerso.trim().length >= 6 && (
+                          <button type="button" onClick={lancerSujetPerso} data-testid="lancer-sujet-perso" className="w-full min-h-[48px] rounded-xl bg-[#00f5c4] text-black font-extrabold text-sm cursor-pointer">
+                            Lancer le débat sur mon sujet
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {phase === "idle" && (
                       <div className="mt-4 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-2">
                         <button
                           onClick={handleStart}
@@ -3413,11 +3465,22 @@ export default function AIDebate() {
                     </select>
                     <input 
                       type="text" 
-                      placeholder={cibleInterpellation ? `Votre question à ${AGENTS.find(a => a.id === cibleInterpellation)?.name}…` : "Recentrez, posez une question piège… (Entrée)"}
+                      placeholder={cibleInterpellation ? `Votre question à ${AGENTS.find(a => a.id === cibleInterpellation)?.name}…` : "Intervenez dans le débat, recadrez ou posez une question aux IA…"}
                       value={userContribution}
                       onChange={e => setUserContribution(e.target.value)}
                       className="flex-1 min-w-0 bg-black border border-white/10 rounded-lg px-2.5 py-1 text-xs text-white focus:outline-none focus:border-blue-500 placeholder-gray-500"
                     />
+                    {dicteeDispo && (
+                      <button
+                        type="button"
+                        onClick={basculerDictee}
+                        aria-pressed={dicteeActive}
+                        aria-label={dicteeActive ? "Arrêter la dictée vocale" : "Dicter mon intervention à la voix"}
+                        title="Dicter à la voix (français)"
+                        data-testid="dictee"
+                        className={`shrink-0 min-h-[32px] min-w-[32px] rounded-lg border text-sm cursor-pointer ${dicteeActive ? "bg-red-600 border-red-400 text-white" : "bg-black border-white/15 text-gray-200 hover:bg-white/10"}`}
+                      >🎤</button>
+                    )}
                     <button 
                       type="submit"
                       disabled={!userContribution.trim() || isSubmittingUserContribution}
@@ -3779,16 +3842,6 @@ export default function AIDebate() {
             </span>
           </button>
 
-          {/* Bouton Tarifs & Bouquet */}
-          <button
-            onClick={() => setIsSubscriptionModalOpen(true)}
-            className="text-[10px] text-gray-300 hover:text-[#00f5c4] flex items-center gap-1.5 font-mono transition-colors px-2 py-0.5 rounded bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-200 cursor-pointer"
-            title="Tarifs Alphabette : 15 € par an pour une application, 40 € par an pour toutes"
-          >
-            <Sparkles className="w-3 h-3 text-purple-400" />
-            <span className="hidden sm:inline">Tarifs (15 € · 40 €)</span>
-            <span className="sm:hidden">Tarifs</span>
-          </button>
         </div>
       </footer>
 
@@ -3876,6 +3929,7 @@ export default function AIDebate() {
         apiKeys={apiKeys}
         onSaveApiKey={handleSaveApiKey}
         ongletInitial={ongletAcces}
+        pauses={pausesCles}
         cleOpenRouter={cleOpenRouter}
         gratuitsOpenRouter={gratuitsOpenRouter}
         onChangerGratuits={changerGratuitsOpenRouter}

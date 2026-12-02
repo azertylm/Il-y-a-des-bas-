@@ -28,5 +28,10 @@
     },
     "allowImportingTsExtensions": true,
     "noEmit": true
-  }
+  },
+  "exclude": [
+    "tests",
+    "node_modules",
+    "dist"
+  ]
 }

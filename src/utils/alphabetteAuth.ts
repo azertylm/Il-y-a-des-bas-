@@ -7,7 +7,7 @@ export const ALPHABETTE_FOOTER_TEXT = "Découvrir toutes les applications sur al
 
 export interface AlphabettePlanInfo {
   id: AlphabettePlanType;
-  category: "individual" | "bouquet";
+  category: "individual" | "toutes";
   mode: "byok" | "confort";
   title: string;
   badge: string;
@@ -49,25 +49,25 @@ export const ALPHABETTE_PLANS: AlphabettePlanInfo[] = [
     ]
   },
   {
-    id: "bouquet_byok",
-    category: "bouquet",
+    id: "pass_toutes_byok",
+    category: "toutes",
     mode: "byok",
-    title: "Pass Bouquet BYOK",
+    title: "Pass Toutes applis (clé perso)",
     badge: "Toute la Suite (Clé Client)",
     priceAnnualEur: 40,
     description: "Accès illimité à l'intégralité de la suite logicielle Alphabette avec sa propre clé API Mistral.",
     features: [
       "Accès illimité à IADébat, Infos Perso, L'Œil de l'Atelier",
-      "Toutes les futures applications du Bouquet incluses",
+      "Toutes les futures applications de la suite incluses",
       "Vous renseignez une seule fois votre clé Mistral AI",
       "Interopérabilité totale des données"
     ]
   },
   {
-    id: "bouquet_integral",
-    category: "bouquet",
+    id: "pass_toutes_integral",
+    category: "toutes",
     mode: "confort",
-    title: "Pass Bouquet Intégral",
+    title: "Pass Toutes applis (clés incluses)",
     badge: "Toute la Suite (Clés Incluses)",
     priceAnnualEur: 40,
     description: "Accès illimité à l'intégralité de la suite logicielle Alphabette avec les clés d'API Mistral gérées et incluses.",
@@ -108,7 +108,7 @@ export const ALPHABETTE_APPS = [
   },
   {
     id: "futures_apps",
-    name: "Futures Applications du Bouquet",
+    name: "Futures applications Alphabette",
     desc: "Les autres applications sont sur alphabette.fr.",
     badge: "Écosystème Évolutif",
     icon: "Sparkles",
@@ -152,8 +152,8 @@ Toute interface de facturation, modale d'expiration ou page tarifaire doit prés
 Chaque application a un rôle de vitrine et d'acquisition pour l'écosystème global :
 * **Pied de page obligatoire :** En bas de chaque page ou interface de chaque application, intègre systématiquement un lien clair et visible vers le hub central :
   \`Découvrir toutes les applications de la suite sur http://alphabette.fr\`
-* **Stratégie de cross-selling :** Lorsqu'un utilisateur atteint la fin de ses 7 jours d'essai ou consulte l'écran des tarifs d'une application (15 €), l'interface doit immédiatement valoriser l'opportunité économique du **Bouquet Alphabette** (99 € / 199 € par an pour débloquer l'ensemble des outils).
-* **Synergie des données :** Veille à ce que les modules et structures de données puissent dialoguer ou échanger des formats standardisés pour renforcer l'intérêt du Bouquet complet auprès des clients.`;
+* **Stratégie de cross-selling :** Lorsqu'un utilisateur atteint la fin de ses 7 jours d'essai ou consulte l'écran des tarifs d'une application (15 €), l'interface doit immédiatement valoriser l'opportunité économique du **Pass Alphabette** (99 € / 199 € par an pour débloquer l'ensemble des outils).
+* **Synergie des données :** Veille à ce que les modules et structures de données puissent dialoguer ou échanger des formats standardisés pour renforcer l'intérêt de la suite complet auprès des clients.`;
 
 /**
  * Calcule le nombre de jours d'essai restants (sur 7 jours)
@@ -275,12 +275,12 @@ export function createAlphabetteAccount(
     priceAnnualEur = 59;
     status = "active";
     isTrialActive = false;
-  } else if (plan === "bouquet_byok") {
+  } else if (plan === "pass_toutes_byok") {
     planTitle = "Toutes les applications Alphabette (40 € / an)";
     priceAnnualEur = 99;
     status = "active";
     isTrialActive = false;
-  } else if (plan === "bouquet_integral") {
+  } else if (plan === "pass_toutes_integral") {
     planTitle = "Toutes les applications Alphabette (40 € / an)";
     priceAnnualEur = 199;
     status = "active";
@@ -292,8 +292,8 @@ export function createAlphabetteAccount(
     isTrialActive = false;
   }
 
-  const isBouquet = plan === "bouquet_byok" || plan === "bouquet_integral" || plan === "pass_alphabette";
-  const accessibleApps = isBouquet || plan === "trial_7d"
+  const isPassComplet = plan === "pass_toutes_byok" || plan === "pass_toutes_integral" || plan === "pass_alphabette";
+  const accessibleApps = isPassComplet || plan === "trial_7d"
     ? ["*"]
     : [originApp.toLowerCase().replace(/[^a-z0-9]/g, "")];
 
