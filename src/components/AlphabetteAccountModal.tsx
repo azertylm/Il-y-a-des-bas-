@@ -665,7 +665,7 @@ export function AlphabetteAccountModal({
                     <span>Instructions Système — Écosystème Logiciel Alphabette</span>
                   </div>
                   <p className="text-xs text-gray-300 mt-1 leading-relaxed">
-                    Ce prompt global définit les standards de l'écosystème : exclusivité <strong>Mistral AI</strong>, conformité RGPD, 7 jours offerts, grille 15 € et 40 € par an et lien obligatoire vers le hub central <strong>http://alphabette.fr</strong>.
+                    Ce prompt global définit les standards de l'écosystème : exclusivité <strong>Mistral AI</strong>, conformité RGPD, 7 jours offerts, tarif unique 15 € par an par application et lien obligatoire vers le hub central <strong>http://alphabette.fr</strong>.
                   </p>
                 </div>
 
@@ -722,7 +722,7 @@ export function AlphabetteAccountModal({
                 }}
                 className="text-xs text-purple-300 hover:text-purple-200 hover:underline cursor-pointer mr-2"
               >
-                Voir les tarifs (15 € · 40 € par an)
+                Voir les tarifs (15 € par an)
               </button>
             )}
             <button
