@@ -145,7 +145,6 @@ Toute application doit implémenter une logique d'accès IA à trois niveaux :
 Toute interface de facturation, modale d'expiration ou page tarifaire doit présenter exactement cette grille :
 
 * Une application : 15 € TTC / an (7 jours d'essai).
-* Toutes les applications Alphabette : 40 € TTC / an.
 * Le paiement en ligne n'est pas encore ouvert : aujourd'hui, l'application s'utilise librement. Ne jamais annoncer d'autre prix ni simuler un paiement.
 
 ## 5. Maillage Inter-Applications & Rôle du Hub (http://alphabette.fr)
@@ -276,17 +275,17 @@ export function createAlphabetteAccount(
     status = "active";
     isTrialActive = false;
   } else if (plan === "pass_toutes_byok") {
-    planTitle = "Toutes les applications Alphabette (40 € / an)";
+    planTitle = "Pass Alphabette (offre historique)";
     priceAnnualEur = 99;
     status = "active";
     isTrialActive = false;
   } else if (plan === "pass_toutes_integral") {
-    planTitle = "Toutes les applications Alphabette (40 € / an)";
+    planTitle = "Pass Alphabette (offre historique)";
     priceAnnualEur = 199;
     status = "active";
     isTrialActive = false;
   } else if (plan === "pass_alphabette") {
-    planTitle = "Toutes les applications Alphabette (40 € / an)";
+    planTitle = "Pass Alphabette (offre historique)";
     priceAnnualEur = 99;
     status = "active";
     isTrialActive = false;

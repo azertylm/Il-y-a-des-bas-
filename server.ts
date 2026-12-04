@@ -313,7 +313,7 @@ Toute application doit implémenter une logique d'accès IA à trois niveaux :
 
 ## 5. Maillage Inter-Applications & Rôle du Hub (http://alphabette.fr)
 * Pied de page obligatoire : Découvrir toutes les applications de la suite sur http://alphabette.fr
-* Un seul tarif : 15 € TTC / an par application, aucun bouquet ni offre multi-applications.
+* Un seul tarif : 15 € TTC / an par application, aucune offre multi-applications.
 * Synergie des données standardisées.`;
 
 // Save / Sync Alphabette Account
