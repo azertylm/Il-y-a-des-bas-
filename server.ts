@@ -309,12 +309,11 @@ Toute application doit implémenter une logique d'accès IA à trois niveaux :
 
 ## 4. Grille Tarifaire Officielle (Abonnements Annuels)
 * Une application : 15 € TTC / an (7 jours d'essai).
-* Toutes les applications Alphabette : 40 € TTC / an.
 * Le paiement en ligne n'est pas encore ouvert : aujourd'hui, l'application s'utilise librement. Ne jamais annoncer d'autre prix ni simuler un paiement.
 
 ## 5. Maillage Inter-Applications & Rôle du Hub (http://alphabette.fr)
 * Pied de page obligatoire : Découvrir toutes les applications de la suite sur http://alphabette.fr
-* Stratégie de cross-selling : Rappeler le tarif « toutes les applications » (40 € par an).
+* Un seul tarif : 15 € TTC / an par application, aucun bouquet ni offre multi-applications.
 * Synergie des données standardisées.`;
 
 // Save / Sync Alphabette Account
