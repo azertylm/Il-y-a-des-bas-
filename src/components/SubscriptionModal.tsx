@@ -40,10 +40,6 @@ export function SubscriptionModal({ isOpen, onClose }: SubscriptionModalProps) {
               <div className="text-2xl font-extrabold text-slate-900">15 € par an</div>
               <div className="text-base text-slate-600">IA Débat seule.</div>
             </div>
-            <div className="rounded-xl border-2 border-emerald-600 p-4">
-              <div className="text-2xl font-extrabold text-emerald-700">40 € par an</div>
-              <div className="text-base text-slate-600">Toutes les applications Alphabette.</div>
-            </div>
           </div>
           <p className="text-sm text-slate-600 leading-relaxed">
             Tarifs prévus, TTC, avec 7 jours d'essai. Les fonctions d'intelligence artificielle utilisent votre propre

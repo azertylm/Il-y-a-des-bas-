@@ -383,7 +383,7 @@ export function AlphabetteAccountModal({
                       <span>Aucune (paiement pas encore ouvert)</span>
                     </div>
                     <div className="text-xs text-[#00f5c4] font-semibold mt-1">
-                      Tarifs prévus : 15 € / an pour IA Débat, 40 € / an pour toutes les applications
+                      Tarif prévu : 15 € / an pour IA Débat
                     </div>
                   </div>
 
@@ -402,30 +402,6 @@ export function AlphabetteAccountModal({
                     </div>
                   </div>
                 </div>
-
-                {/* STRATÉGIE CROSS-SELLING SI FORMULE INDIVIDUELLE */}
-                {!isPassComplet && (
-                  <div className="mt-4 bg-gradient-to-r from-purple-950/60 via-indigo-950/50 to-blue-950/50 border border-purple-500/40 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="text-xs text-purple-200 space-y-0.5">
-                      <div className="font-bold flex items-center gap-1.5">
-                        <Sparkles className="w-3.5 h-3.5 text-purple-300" />
-                        <span>Toutes les applications Alphabette : 40 € par an (tarif prévu)</span>
-                      </div>
-                      <p className="text-gray-300 text-[11px]">
-                        Le paiement en ligne n'est pas encore ouvert.
-                      </p>
-                    </div>
-                    {onOpenSubscriptionModal && (
-                      <button
-                        onClick={() => onOpenSubscriptionModal("pass_toutes_byok")}
-                        className="px-3.5 py-2 rounded-lg bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white font-bold text-xs shrink-0 cursor-pointer shadow-md transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Voir les tarifs</span>
-                      </button>
-                    )}
-                  </div>
-                )}
               </div>
 
               <p className="text-xs text-gray-400">

@@ -2803,7 +2803,7 @@ export default function AIDebate() {
                                 <p className="text-xs sm:text-sm text-gray-200 text-center">Vos 48 h de découverte sont terminées. Le débat Premium offert revient chaque jour.</p>
                               ) : decouverteTerminee() ? (
                                 <p className="text-xs sm:text-sm text-gray-200 text-center">
-                                  Vos 48 h de découverte sont terminées. Pour continuer : Pass 15 € (IA Débat) ou 40 € (toutes les applis), <strong>12 mois, aucun renouvellement automatique</strong> —{" "}
+                                  Vos 48 h de découverte sont terminées. Pour continuer : Pass 15 € (IA Débat), <strong>12 mois, aucun renouvellement automatique</strong> —{" "}
                                   <a href={PAGE_PASS} className="underline underline-offset-2 text-violet-200 hover:text-white">voir les Pass</a>.
                                 </p>
                               ) : !decouverteDejaOuverte() && (
